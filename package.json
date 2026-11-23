@@ -1,0 +1,50 @@
+{
+  "name": "mcp-hashicorp-docs",
+  "version": "0.1.0",
+  "description": "MCP server for HashiCorp product documentation (Vault, Consul, Nomad, Terraform, Boundary, Packer, Vagrant, HCP and more)",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "mcp-hashicorp-docs": "dist/index.js"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.check.json",
+    "test": "vitest run",
+    "check:live": "tsx scripts/live-check.ts",
+    "check:relevance": "tsx scripts/relevance.ts",
+    "check:e2e": "npm run build && tsx scripts/e2e.ts",
+    "inspect": "npm run build && npx @modelcontextprotocol/inspector node dist/index.js",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "hashicorp",
+    "terraform",
+    "vault",
+    "consul",
+    "nomad",
+    "documentation"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "minisearch": "^7.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.1"
+  }
+}
