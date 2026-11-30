@@ -21,6 +21,15 @@ permissions:
   contents: read
   packages: write
 
+# Keyed on the version, not the ref, so a tag push and a manual dispatch of
+# the same version cannot race each other to the registry. Force-updating a
+# tag fires the push trigger, which is an easy way to end up with two runs
+# publishing the same tags concurrently. Never cancels in progress: a partial
+# push is worse than a redundant one.
+concurrency:
+  group: publish-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
