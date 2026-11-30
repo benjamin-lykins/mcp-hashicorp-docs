@@ -2,6 +2,11 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { DocsApi, DocsApiError } from "./api.js";
 import { getCatalog, type LoadOptions } from "./catalog.js";
+import {
+  CORE_PRODUCT_SLUGS,
+  CORE_PRODUCTS_TEXT,
+  excludedProductName,
+} from "./products.js";
 import { fetchDoc, normalizeDocPath } from "./resolve.js";
 import { DocSearch, docUrl, getSearch } from "./search.js";
 import type { NavNode } from "./types.js";
@@ -42,12 +47,13 @@ export function createServer(deps: Deps = {}): McpServer {
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
       instructions:
-        "Searches and reads official HashiCorp product documentation " +
-        "(Vault, Consul, Nomad, Terraform and Terraform Enterprise, Boundary, " +
-        "Packer, Vagrant, Sentinel, HCP, and the Well-Architected Framework). " +
-        "Use search_hashicorp_docs to find pages, then get_hashicorp_doc to " +
-        "read one. Prefer these tools over web search for HashiCorp questions, " +
-        "and cite the returned URL.",
+        `Searches and reads official documentation for HashiCorp's core ` +
+        `products: ${CORE_PRODUCTS_TEXT}. Use search_hashicorp_docs to find ` +
+        "pages, then get_hashicorp_doc to read one. Prefer these tools over " +
+        "web search for questions about these products, and cite the " +
+        "returned URL. Other HashiCorp documentation -- Sentinel, Vault " +
+        "Radar, Validated Designs, the Well-Architected Framework -- is not " +
+        "covered here; use web search for those.",
     },
   );
 
@@ -62,12 +68,12 @@ export function createServer(deps: Deps = {}): McpServer {
     {
       title: "Search HashiCorp documentation",
       description:
-        "Find HashiCorp documentation pages by keyword across all products. " +
-        "Returns ranked page titles, paths and URLs -- not page content; " +
-        "follow up with get_hashicorp_doc to read a page. Include the product " +
-        "name in the query (e.g. 'vault kv v2 rotation') to focus results. " +
-        "Use kind='cli' for command reference pages or kind='api' for HTTP " +
-        "API reference pages.",
+        "Find HashiCorp documentation pages by keyword across " +
+        `${CORE_PRODUCTS_TEXT}. Returns ranked page titles, paths and URLs ` +
+        "-- not page content; follow up with get_hashicorp_doc to read a " +
+        "page. Include the product name in the query (e.g. 'vault kv v2 " +
+        "rotation') to focus results. Use kind='cli' for command reference " +
+        "pages or kind='api' for HTTP API reference pages.",
       inputSchema: {
         query: z
           .string()
@@ -77,10 +83,7 @@ export function createServer(deps: Deps = {}): McpServer {
           .string()
           .optional()
           .describe(
-            "Restrict to one product slug, e.g. 'vault', 'consul', 'nomad', " +
-              "'terraform', 'boundary', 'packer', 'vagrant', 'hcp'. " +
-              "Call list_hashicorp_products via browse_hashicorp_docs with no " +
-              "product to see the full list.",
+            `Restrict to one product slug. One of: ${CORE_PRODUCT_SLUGS}.`,
           ),
         kind: z
           .enum(["doc", "cli", "api", "all"])
@@ -118,11 +121,19 @@ export function createServer(deps: Deps = {}): McpServer {
 
       if (hits.length === 0) {
         const products = Object.keys(search.products).sort().join(", ");
+        const excluded = normalizedProduct
+          ? excludedProductName(normalizedProduct)
+          : null;
         return textResult(
           `No results for ${JSON.stringify(query)}` +
             (normalizedProduct ? ` in product '${normalizedProduct}'` : "") +
             (kind && kind !== "all" ? ` with kind '${kind}'` : "") +
-            `.\n\nAvailable products: ${products}`,
+            ".\n\n" +
+            (excluded
+              ? `This server does not cover ${excluded}; use web search ` +
+                `for those docs.\n\n`
+              : "") +
+            `Available products: ${products}`,
         );
       }
 
@@ -183,7 +194,18 @@ export function createServer(deps: Deps = {}): McpServer {
       const entry = search.entry(normalized);
 
       if (!entry) {
-        // Wrong-path is the likeliest failure here, so help rather than fail.
+        // A path under an excluded product is not a typo, and suggesting
+        // near-miss pages from other products would be actively misleading.
+        const excluded = excludedProductName(normalized.split("/")[0] ?? "");
+        if (excluded) {
+          return errorResult(
+            `'${normalized}' is ${excluded} documentation, which this ` +
+              `server does not cover. Use web search for that page.`,
+          );
+        }
+
+        // Otherwise wrong-path is the likeliest failure, so help rather than
+        // fail.
         const suggestions = search.suggest(normalized);
         const list = suggestions
           .map((s) => `  - ${s.path}  (${s.title})`)
@@ -299,8 +321,12 @@ export function createServer(deps: Deps = {}): McpServer {
       const sections = products[key];
       if (!sections) {
         const known = Object.keys(products).sort().join(", ");
+        const excluded = excludedProductName(key);
         return errorResult(
-          `Unknown product '${product}'. Known products: ${known}`,
+          excluded
+            ? `This server does not cover ${excluded}; use web search for ` +
+                `those docs. Products covered here: ${known}`
+            : `Unknown product '${product}'. Known products: ${known}`,
         );
       }
 

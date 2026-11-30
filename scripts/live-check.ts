@@ -9,9 +9,11 @@
  */
 import { DocsApi, mapLimit } from "../src/api.js";
 import { buildCatalog } from "../src/catalog.js";
+import { CORE_PRODUCTS } from "../src/products.js";
 import { fetchDoc } from "../src/resolve.js";
 
-const MIN_ENTRIES = 5000;
+// Measured at 5236 entries across the eight covered products.
+const MIN_ENTRIES = 4800;
 const MIN_TITLED_RATIO = 0.85;
 // Fetches go through `fetchDoc`, the same path the server uses, so its
 // fallbacks count -- every sampled doc is expected to resolve.
@@ -40,6 +42,10 @@ console.log(
 console.log(`  kinds:    ${JSON.stringify(kinds)}`);
 console.log(`  products: ${Object.keys(catalog.products).length}`);
 console.log(`  repos:    ${catalog.repos.length}`);
+for (const product of Object.keys(catalog.products).sort()) {
+  const count = catalog.entries.filter((e) => e.product === product).length;
+  console.log(`    ${product.padEnd(12)} ${count}`);
+}
 
 // Stratified sample: a few docs spread across every repo.
 const byRepo = new Map<string, typeof catalog.entries>();
@@ -89,6 +95,20 @@ if (failures.length) {
 const problems: string[] = [];
 if (catalog.entries.length < MIN_ENTRIES) {
   problems.push(`entries ${catalog.entries.length} < ${MIN_ENTRIES}`);
+}
+
+// The catalog filters on product URL prefix, so a prefix rename upstream
+// would silently drop that product's pages instead of erroring. Every
+// covered product must still be present with a plausible page count.
+const MIN_PAGES_PER_PRODUCT = 50;
+for (const product of CORE_PRODUCTS) {
+  const count = catalog.entries.filter((e) => e.product === product).length;
+  if (count < MIN_PAGES_PER_PRODUCT) {
+    problems.push(
+      `product '${product}' has ${count} pages (< ${MIN_PAGES_PER_PRODUCT}) ` +
+        `-- renamed upstream, or no longer published?`,
+    );
+  }
 }
 if (titledRatio < MIN_TITLED_RATIO) {
   problems.push(

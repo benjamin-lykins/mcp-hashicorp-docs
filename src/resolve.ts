@@ -20,9 +20,13 @@ export function normalizeDocPath(input: string): string {
 /**
  * Fetch a doc, retrying once with a `docs/` prefix.
  *
- * A few products (the Well-Architected Framework today) publish URLs that
- * omit the `docs` section segment the content API still expects. Rather than
- * hardcode the product list, just try the obvious alternative on a 404.
+ * Some products publish URLs that omit the `docs` section segment the content
+ * API still expects. No covered product needs this today -- the
+ * Well-Architected Framework did, and it is now out of scope -- but it is
+ * kept as a cheap guard: the retry only ever fires on a 404 that was already
+ * going to fail, so it can turn a failure into an answer and never the
+ * reverse. `scripts/live-check.ts` would surface it if a product regressed
+ * into needing it again.
  */
 export async function fetchDoc(
   api: DocsApi,

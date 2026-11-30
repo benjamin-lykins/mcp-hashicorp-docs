@@ -100,6 +100,17 @@ check(
     text.includes("No results") && text.includes("vault"),
   );
 }
+{
+  const { text } = await call("search_hashicorp_docs", {
+    query: "policy enforcement",
+    product: "sentinel",
+  });
+  check(
+    "search on an excluded product says so",
+    text.includes("does not cover") && text.includes("Sentinel"),
+    text.split("\n")[0],
+  );
+}
 
 // --- get ------------------------------------------------------------------
 {
@@ -127,12 +138,27 @@ check(
   check("get accepts a pasted full URL", !isError && text.length > 300);
 }
 {
-  // Well-Architected Framework exercises the `docs/` prefix fallback.
+  // Served by the `vault-hcp` repo under the `vault` URL prefix: confirms the
+  // product filter keys on the prefix, not on the backing repo slug.
+  const { text, isError } = await call("search_hashicorp_docs", {
+    query: "vault cloud logs metrics",
+    product: "vault",
+  });
+  check(
+    "managed-offering pages under a core prefix are kept",
+    text.includes("vault/cloud/"),
+    isError ? text.slice(0, 120) : text.split("\n")[0],
+  );
+}
+{
   const { text, isError } = await call("get_hashicorp_doc", {
     path: "well-architected-framework/define-and-automate-processes/automate/packaging",
   });
-  check("get handles WAF docs/ fallback", !isError && text.length > 300,
-    isError ? text.slice(0, 120) : `${text.length} chars`);
+  check(
+    "excluded product is reported as out of scope, not as a typo",
+    isError && text.includes("does not cover") && !text.includes("Closest"),
+    text.split("\n")[0],
+  );
 }
 {
   const { text, isError } = await call("get_hashicorp_doc", {
@@ -177,6 +203,33 @@ check(
     product: "not-a-product",
   });
   check("unknown product is a clean error", isError && text.includes("Known products"));
+}
+{
+  const { text } = await call("browse_hashicorp_docs", {});
+  const excluded = ["sentinel", "vault-radar", "validated-designs", "well-architected"];
+  const leaked = excluded.filter((p) => text.includes(p));
+  check(
+    "browse lists no excluded product",
+    leaked.length === 0,
+    leaked.length ? `leaked: ${leaked.join(",")}` : "",
+  );
+  const covered = ["boundary", "consul", "hcp", "nomad", "packer", "terraform", "vagrant", "vault"];
+  const missing = covered.filter((p) => !new RegExp(`^- ${p} `, "m").test(text));
+  check(
+    "browse lists all eight covered products",
+    missing.length === 0,
+    missing.length ? `missing: ${missing.join(",")}` : "",
+  );
+}
+{
+  const { text, isError } = await call("browse_hashicorp_docs", {
+    product: "sentinel",
+  });
+  check(
+    "excluded product browse explains it is out of scope",
+    isError && text.includes("does not cover") && text.includes("Sentinel"),
+    text.split("\n")[0],
+  );
 }
 
 await client.close();

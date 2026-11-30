@@ -7,6 +7,9 @@ import type { ManifestEntry, NavNode } from "../src/types.js";
  * extra `content/` directory, a repo slug that differs from the URL prefix,
  * a bare (non-`vX.Y.x`) version directory, and a product whose URL omits the
  * section segment.
+ *
+ * All of these are under covered products, so `buildCatalog` keeps every one.
+ * See `EXCLUDED_ENTRY` for the out-of-scope case.
  */
 export const MANIFEST: ManifestEntry[] = [
   {
@@ -42,13 +45,6 @@ export const MANIFEST: ManifestEntry[] = [
     last_modified: "2025-09-01T09:00:00.000Z",
   },
   {
-    // WAF: URL has no `docs` segment, but the content API expects one
-    path: "well-architected-framework/define-and-automate-processes/automate/packaging",
-    itemPath:
-      "content/well-architected-framework/docs/docs/define-and-automate-processes/automate/packaging.mdx",
-    last_modified: "2026-04-01T09:00:00.000Z",
-  },
-  {
     path: "consul/commands/acl/token/create",
     itemPath: "content/consul/v2.1.x/content/commands/acl/token/create.mdx",
     last_modified: "2026-04-02T18:16:46.000Z",
@@ -64,6 +60,19 @@ export const MANIFEST: ManifestEntry[] = [
     last_modified: "2026-03-01T09:00:00.000Z",
   },
 ];
+
+/**
+ * An entry under a product this server does not cover.
+ *
+ * Doubles as the odd-shape case where the URL has no `docs` segment but the
+ * content API expects one -- `deriveEntry` must not invent that segment.
+ */
+export const EXCLUDED_ENTRY: ManifestEntry = {
+  path: "well-architected-framework/define-and-automate-processes/automate/packaging",
+  itemPath:
+    "content/well-architected-framework/docs/docs/define-and-automate-processes/automate/packaging.mdx",
+  last_modified: "2026-04-01T09:00:00.000Z",
+};
 
 /** Same URL from two source files -- an upstream duplicate the API returns. */
 export const DUPLICATE_PAIR: ManifestEntry[] = [

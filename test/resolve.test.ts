@@ -65,23 +65,21 @@ describe("fetchDoc", () => {
   });
 
   it("retries with a docs/ prefix on 404", async () => {
+    // No covered product needs this today, but the retry is kept as a guard
+    // for a product whose URLs omit the section segment the API expects.
     const doc = vi
       .fn()
       .mockRejectedValueOnce(new DocsApiError("nope", 404, "u"))
       .mockResolvedValueOnce(content);
     const api = { doc } as unknown as DocsApi;
 
-    const waf = entry({
-      repo: "well-architected-framework",
-      docPath: "define-and-automate-processes/automate/packaging",
+    const sectionless = entry({
+      repo: "packer",
+      docPath: "guides/hcl",
+      section: "guides",
     });
-    await expect(fetchDoc(api, waf)).resolves.toBe(content);
-    expect(doc).toHaveBeenNthCalledWith(
-      2,
-      "well-architected-framework",
-      "docs/define-and-automate-processes/automate/packaging",
-      "latest",
-    );
+    await expect(fetchDoc(api, sectionless)).resolves.toBe(content);
+    expect(doc).toHaveBeenNthCalledWith(2, "packer", "docs/guides/hcl", "latest");
   });
 
   it("does not retry a path that already starts with docs/", async () => {
@@ -94,8 +92,9 @@ describe("fetchDoc", () => {
   it("does not retry on a non-404 failure", async () => {
     const doc = vi.fn().mockRejectedValue(new DocsApiError("boom", 500, "u"));
     const api = { doc } as unknown as DocsApi;
-    const waf = entry({ docPath: "something/else" });
-    await expect(fetchDoc(api, waf)).rejects.toThrow("boom");
+    await expect(
+      fetchDoc(api, entry({ docPath: "something/else" })),
+    ).rejects.toThrow("boom");
     expect(doc).toHaveBeenCalledTimes(1);
   });
 

@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { DocsApi, mapLimit } from "./api.js";
+import { isCoreProduct } from "./products.js";
 import type {
   Catalog,
   DocEntry,
@@ -10,8 +11,12 @@ import type {
   NavNode,
 } from "./types.js";
 
-/** Bump to invalidate every on-disk cache after changing `DocEntry`. */
-export const SCHEMA_VERSION = 1;
+/**
+ * Bump to invalidate every on-disk cache after changing `DocEntry` -- or
+ * after changing which products the catalog covers, since a cache written by
+ * an older build would still carry the ones now excluded.
+ */
+export const SCHEMA_VERSION = 2;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const NAV_CONCURRENCY = 16;
 
@@ -148,6 +153,11 @@ export interface BuildOptions {
  * Nav sections are *discovered* from the manifest rather than hardcoded: a
  * fixed list of likely section names missed a third of the repos and hid
  * real sections like `vault/ai`, `nomad/tools` and `terraform/internals`.
+ *
+ * Products outside `CORE_PRODUCTS` are dropped here, at the single point
+ * every catalog passes through, so nothing downstream -- the cache, the
+ * index, the tools -- has to know about the distinction. Filtering before
+ * the section scan below also means no nav-data is fetched for them.
  */
 export async function buildCatalog(opts: BuildOptions = {}): Promise<Catalog> {
   const api = opts.api ?? new DocsApi();
@@ -160,6 +170,7 @@ export async function buildCatalog(opts: BuildOptions = {}): Promise<Catalog> {
   for (const raw of manifest) {
     const entry = deriveEntry(raw);
     if (!entry) continue;
+    if (!isCoreProduct(entry.product)) continue;
     const existing = unique.get(entry.path);
     if (
       !existing ||
@@ -169,6 +180,17 @@ export async function buildCatalog(opts: BuildOptions = {}): Promise<Catalog> {
     }
   }
   const entries = [...unique.values()];
+
+  // A non-empty manifest that yields no entries means every product slug we
+  // filter on has gone away upstream. Fail loudly rather than cache an empty
+  // catalog -- `loadCatalog` can then still serve a stale one, and the server
+  // reports a load error instead of answering every query with "no results".
+  if (entries.length === 0 && manifest.length > 0) {
+    throw new Error(
+      `manifest had ${manifest.length} entries but none matched a covered ` +
+        `product; HashiCorp may have renamed a product URL prefix`,
+    );
+  }
 
   // Unique (repo, product, section) triples to request nav-data for.
   const sections = new Map<
@@ -248,8 +270,30 @@ async function writeCache(path: string, catalog: Catalog): Promise<void> {
     await writeFile(tmp, JSON.stringify(catalog), "utf8");
     const { rename } = await import("node:fs/promises");
     await rename(tmp, path);
+    await pruneOldCaches(path);
   } catch {
     // A read-only cache dir is not a reason to fail a request.
+  }
+}
+
+/**
+ * Delete cache files written by other schema versions.
+ *
+ * The version lives in the filename, so without this every `SCHEMA_VERSION`
+ * bump abandons a ~1.3MB file in the cache directory forever.
+ */
+async function pruneOldCaches(current: string): Promise<void> {
+  const dir = dirname(current);
+  const keep = basename(current);
+  try {
+    const { readdir, unlink } = await import("node:fs/promises");
+    for (const name of await readdir(dir)) {
+      if (name === keep) continue;
+      if (!/^catalog-v\d+\.json$/.test(name)) continue;
+      await unlink(join(dir, name)).catch(() => {});
+    }
+  } catch {
+    // Leaving a stale file behind is harmless; never fail a request for it.
   }
 }
 
