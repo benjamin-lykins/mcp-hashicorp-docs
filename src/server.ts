@@ -12,7 +12,7 @@ import { DocSearch, docUrl, getSearch } from "./search.js";
 import type { NavNode } from "./types.js";
 
 export const SERVER_NAME = "mcp-hashicorp-docs";
-export const SERVER_VERSION = "0.1.0";
+export const SERVER_VERSION = "0.1.1";
 
 /** Cap on returned markdown, so one huge page can't blow up the context. */
 const MAX_DOC_CHARS = 80_000;

@@ -1,6 +1,6 @@
 {
   "name": "mcp-hashicorp-docs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Unofficial MCP server for HashiCorp's core product documentation (Terraform, Vault, Consul, Nomad, Boundary, Packer, Vagrant, HCP). Not affiliated with HashiCorp.",
   "license": "MIT",
   "author": "Benjamin Lykins",

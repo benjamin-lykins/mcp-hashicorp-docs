@@ -67,13 +67,13 @@ Requires Node 18+. Published from CI with [npm provenance](https://docs.npmjs.co
 Published to GitHub Container Registry on every release tag:
 
 ```bash
-docker pull ghcr.io/benjamin-lykins/mcp-hashicorp-docs:0.1.0
+docker pull ghcr.io/benjamin-lykins/mcp-hashicorp-docs:0.1.1
 docker volume create hashicorp-docs-cache
 ```
 
 | Tag | Tracks |
 |---|---|
-| `0.1.0` | One exact release — pin this |
+| `0.1.1` | One exact release — pin this |
 | `0.1` | Latest patch of that minor |
 | `latest` | Most recent release |
 
@@ -84,7 +84,7 @@ Images are built for `linux/amd64` and `linux/arm64`.
 ```bash
 claude mcp add hashicorp-docs -- \
   docker run -i --rm -v hashicorp-docs-cache:/cache \
-  ghcr.io/benjamin-lykins/mcp-hashicorp-docs:0.1.0
+  ghcr.io/benjamin-lykins/mcp-hashicorp-docs:0.1.1
 ```
 
 #### Claude Desktop / other MCP clients
@@ -99,7 +99,7 @@ Add to your `mcpServers` config:
       "args": [
         "run", "-i", "--rm",
         "-v", "hashicorp-docs-cache:/cache",
-        "ghcr.io/benjamin-lykins/mcp-hashicorp-docs:0.1.0"
+        "ghcr.io/benjamin-lykins/mcp-hashicorp-docs:0.1.1"
       ]
     }
   }
@@ -195,7 +195,7 @@ Ranking notes, since there is no body text to match on:
 ```bash
 npm install
 npm run build
-npm test                   # 83 offline unit tests, fixture-driven
+npm test                   # 86 offline unit tests, fixture-driven
 npm run typecheck          # src + test + scripts
 npm run check:e2e          # drives the built server over real MCP stdio
 npm run check:docker       # same suite, against the container image
@@ -212,7 +212,7 @@ npm run inspect            # MCP Inspector UI
 
 | Job | What | Why separate |
 |---|---|---|
-| `unit` | Typecheck + 83 offline unit tests | Deterministic and fast — this is the job that tells you a change is wrong |
+| `unit` | Typecheck + 86 offline unit tests | Deterministic and fast — this is the job that tells you a change is wrong |
 | `e2e` | MCP stdio suite against the local build *and* the container image | Queries HashiCorp's live API, so a failure can mean upstream changed rather than this repo breaking |
 
 ### Releasing
