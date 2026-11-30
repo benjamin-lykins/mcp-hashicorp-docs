@@ -43,7 +43,24 @@ Covering them again is a one-line change — add the slug to `CORE_PRODUCTS` in 
 
 ## Install
 
-> **Not on npm yet.** `npx mcp-hashicorp-docs` will not work until the package is published. Use the container image, or build from source.
+### npm
+
+```bash
+claude mcp add hashicorp-docs -- npx -y mcp-hashicorp-docs
+```
+
+```json
+{
+  "mcpServers": {
+    "hashicorp-docs": {
+      "command": "npx",
+      "args": ["-y", "mcp-hashicorp-docs"]
+    }
+  }
+}
+```
+
+Requires Node 18+. Published from CI with [npm provenance](https://docs.npmjs.com/generating-provenance-statements), so the registry records which workflow run and commit built the tarball.
 
 ### Container image
 
@@ -97,8 +114,6 @@ Two things matter when running this image:
 The image runs as the unprivileged `node` user and needs only outbound HTTPS. It is ~269 MB, of which ~235 MB is the official `node:22-alpine` base — the Node binary alone is 120 MB — and ~31 MB is dependencies plus ~140 KB of compiled server.
 
 ### From source
-
-Requires Node 18+.
 
 ```bash
 git clone https://github.com/benjamin-lykins/mcp-hashicorp-docs.git
@@ -202,7 +217,9 @@ npm run inspect            # MCP Inspector UI
 
 ### Releasing
 
-Pushing a `v*.*.*` tag triggers [`.github/workflows/publish.yml`](.github/workflows/publish.yml), which typechecks, runs the unit tests, runs the e2e suite over MCP stdio against the local build, then builds the image and runs that **same e2e suite against the image itself** before pushing anything. A tag that fails any of it publishes no package.
+Pushing a `v*.*.*` tag triggers [`.github/workflows/publish.yml`](.github/workflows/publish.yml), which typechecks, runs the unit tests, runs the e2e suite over MCP stdio against the local build, then builds the image and runs that **same e2e suite against the image itself** before pushing anything. A tag that fails any of it publishes neither the image nor the npm package.
+
+npm publishing uses [trusted publishing](https://docs.npmjs.com/trusted-publishers) over OIDC, so there is no npm token stored in this repository. The npm step is idempotent — re-dispatching an already-published version skips it rather than failing.
 
 ```bash
 # package.json version must already match the tag; the workflow enforces it

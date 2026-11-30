@@ -20,6 +20,10 @@ on:
 permissions:
   contents: read
   packages: write
+  # Required for npm trusted publishing: npm exchanges this short-lived OIDC
+  # token for publish rights, so no npm token is stored anywhere. Also what
+  # lets npm attach a provenance attestation to the release.
+  id-token: write
 
 # Keyed on the version, not the ref, so a tag push and a manual dispatch of
 # the same version cannot race each other to the registry. Force-updating a
@@ -156,14 +160,38 @@ jobs:
             exit 1
           fi
 
+      # Trusted publishing needs npm >= 11.5.1 to exchange the OIDC token;
+      # Node 22 bundles 10.9.9, so upgrade rather than silently falling back
+      # to looking for a token that does not exist.
+      - name: Upgrade npm for trusted publishing
+        run: |
+          npm install -g npm@latest
+          npm --version
+
+      # Idempotent so re-dispatching a tag does not fail the run: the
+      # container side just overwrites its tags, and npm should behave
+      # equivalently rather than erroring on a duplicate version.
+      - name: Publish to npm
+        run: |
+          version="${{ steps.ver.outputs.version }}"
+          if npm view "mcp-hashicorp-docs@$version" version >/dev/null 2>&1; then
+            echo "mcp-hashicorp-docs@$version is already on npm; skipping"
+          else
+            npm publish
+          fi
+
       - name: Summarize
         run: |
           {
             echo "### Published \`${{ steps.ver.outputs.tag }}\`"
             echo
+            echo "**Container** (\`linux/amd64\`, \`linux/arm64\`)"
             echo '```'
             echo "${{ steps.meta.outputs.tags }}"
             echo '```'
             echo
-            echo "Platforms: \`linux/amd64\`, \`linux/arm64\`"
+            echo "**npm**"
+            echo '```'
+            echo "mcp-hashicorp-docs@${{ steps.ver.outputs.version }}"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
