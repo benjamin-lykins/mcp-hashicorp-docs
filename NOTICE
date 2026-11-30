@@ -1,0 +1,14 @@
+mcp-hashicorp-docs
+Copyright (c) 2026 Benjamin Lykins
+
+This is an unofficial, independent project. It is not affiliated with,
+endorsed by, or supported by HashiCorp or IBM.
+
+The MIT license in LICENSE covers the server software in this repository
+only. HashiCorp product documentation retrieved through this software is the
+property of HashiCorp and remains subject to HashiCorp's own terms; this
+software serves that content unmodified and adds only search and retrieval.
+
+"HashiCorp", "Terraform", "Vault", "Consul", "Nomad", "Boundary", "Packer",
+"Vagrant" and "HCP" are trademarks of HashiCorp. They are used here only to
+identify the documentation this software retrieves, as nominative fair use.

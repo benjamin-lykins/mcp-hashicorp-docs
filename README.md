@@ -177,4 +177,4 @@ As noted at the top, this is an unofficial project with no affiliation to HashiC
 
 ## License
 
-MIT
+[MIT](LICENSE), covering the server software only. See [NOTICE](NOTICE) for the trademark and documentation-ownership terms.
