@@ -1,7 +1,19 @@
 # syntax=docker/dockerfile:1
 
 # --- build -----------------------------------------------------------------
-FROM node:22-alpine AS build
+# Pinned to the *builder's* architecture, not the target's. Everything this
+# stage emits -- compiled JS in dist/ and a pure-JS production node_modules
+# (verified: no .node binaries, no os/cpu-gated packages across all 92
+# production packages) -- is architecture-independent. Without the pin, a
+# multi-arch build reruns `npm ci`, `tsc` and `npm ci --omit=dev` under QEMU
+# emulation for each non-native target to produce byte-identical output,
+# which took a linux/amd64+linux/arm64 build from ~1 minute to over 25.
+#
+# This is only safe while production dependencies stay pure JS. Adding one
+# with a native addon would bake the builder's binary into every arch, so
+# drop the pin if that ever changes. `npm run docker:build:multiarch` builds
+# both targets locally without pushing.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 
 # Install with devDependencies so tsc is available, keyed on the lockfile so

@@ -126,6 +126,27 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # The build stage is pinned to the builder's arch (see Dockerfile), so
+      # a broken pin would silently publish one architecture twice. Assert
+      # the manifest actually carries both.
+      - name: Verify the published manifest is multi-arch
+        run: |
+          ref="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.ver.outputs.version }}"
+          docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' > manifest.json
+          platforms="$(node -p "
+            const m = require('./manifest.json');
+            (m.manifests || [])
+              .map(x => x.platform)
+              .filter(p => p && p.os !== 'unknown')
+              .map(p => p.os + '/' + p.architecture)
+              .sort().join(',')
+          ")"
+          echo "platforms: $platforms"
+          if [ "$platforms" != "linux/amd64,linux/arm64" ]; then
+            echo "::error::expected linux/amd64,linux/arm64 but got '$platforms'"
+            exit 1
+          fi
+
       - name: Summarize
         run: |
           {
@@ -134,4 +155,6 @@ jobs:
             echo '```'
             echo "${{ steps.meta.outputs.tags }}"
             echo '```'
+            echo
+            echo "Platforms: \`linux/amd64\`, \`linux/arm64\`"
           } >> "$GITHUB_STEP_SUMMARY"

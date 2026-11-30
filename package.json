@@ -24,6 +24,7 @@
     "check:relevance": "tsx scripts/relevance.ts",
     "check:e2e": "npm run build && tsx scripts/e2e.ts",
     "docker:build": "docker build -t mcp-hashicorp-docs:latest .",
+    "docker:build:multiarch": "docker buildx build --platform linux/amd64,linux/arm64 -t mcp-hashicorp-docs:multiarch .",
     "check:docker": "npm run docker:build && tsx scripts/e2e.ts --docker",
     "inspect": "npm run build && npx @modelcontextprotocol/inspector node dist/index.js",
     "prepublishOnly": "npm run build"
