@@ -1,8 +1,11 @@
 # mcp-hashicorp-docs
 
-An [MCP](https://modelcontextprotocol.io) server that gives AI assistants searchable access to **all** official HashiCorp product documentation — Vault, Consul, Nomad, Terraform (and Terraform Enterprise, CDK, plugin SDKs), Boundary, Packer, Vagrant, Sentinel, HCP, Validated Designs, and the Well-Architected Framework.
+> [!IMPORTANT]
+> **Unofficial project.** Not affiliated with, endorsed by, or supported by HashiCorp or IBM. It is an independent community project that reads HashiCorp's public documentation API. "HashiCorp", "Terraform", "Vault", "Consul", "Nomad", "Boundary", "Packer" and "Vagrant" are trademarks of HashiCorp; documentation content belongs to HashiCorp. For official tooling, see [HashiCorp's own MCP servers](#why-this-exists).
 
-Roughly **5,770 pages across 27 docs repositories**, served as clean markdown straight from HashiCorp's own documentation API — no HTML scraping, no API key, no build step.
+An [MCP](https://modelcontextprotocol.io) server that gives AI assistants searchable access to HashiCorp's official documentation for their **core products** — Terraform (including Terraform Enterprise, HCP Terraform, CDKTF and the plugin SDKs), Vault, Consul, Nomad, Boundary, Packer, Vagrant, and HCP.
+
+Roughly **5,230 pages across 23 docs repositories**, served as clean markdown straight from HashiCorp's own documentation API — no HTML scraping, no API key, no build step.
 
 ## Why this exists
 
@@ -13,9 +16,30 @@ HashiCorp ships several official MCP servers, but none of them answers documenta
 | `hashicorp/terraform-mcp-server` | Terraform **registry** provider/module docs, HCP Terraform workspaces |
 | `hashicorp/vault-mcp-server` | Live **operations** against a running Vault |
 | `hashicorp/consul-mcp-server` | Live **operations** against a Consul cluster |
-| **this** | **Documentation** for every HashiCorp product |
+| **this** | **Documentation** across the core products |
 
 So "how does Nomad's CSI volume lifecycle work?" or "what does Vault's KV v2 page say in 1.20 vs latest?" previously meant web search and scraping. Now it's a tool call.
+
+## Coverage
+
+Eight products, with their page counts as of the last `check:live` run:
+
+| Product | Pages | Sections |
+|---|---|---|
+| `terraform` | 1,685 | `cli`, `language`, `docs`, `enterprise`, `cloud-docs`, `plugin`, `cdktf`, `registry`, `policy`, `migrate`, `internals`, `intro`, `mcp-server`, `tfctl-cli` |
+| `vault` | 946 | `docs`, `api-docs`, `cloud`, `ai` |
+| `consul` | 767 | `docs`, `api-docs`, `commands` |
+| `nomad` | 701 | `docs`, `api-docs`, `commands`, `plugins`, `tools`, `security`, `intro` |
+| `boundary` | 472 | `docs`, `cloud` |
+| `hcp` | 233 | `docs` |
+| `packer` | 226 | `docs`, `plugins`, `community-plugins`, `guides`, `security` |
+| `vagrant` | 204 | `docs`, `vagrant-cloud`, `vmware`, `intro` |
+
+Managed-offering docs are included where they live under a core product's URL prefix, so `vault/cloud/*` and `boundary/cloud/*` are both covered even though they come from separate `-hcp` repositories.
+
+**Not covered:** Sentinel, Vault Radar, HashiCorp Validated Designs, and the Well-Architected Framework (541 pages). The last two are prose guidance rather than product reference, and because ranking here matches titles and paths with no body text to disambiguate against, every extra page is a page that can outrank the real answer on an incidental word. Asking for one of these reports it as out of scope rather than as a missing page, so an assistant falls back to web search instead of retrying with spelling variants.
+
+Covering them again is a one-line change — add the slug to `CORE_PRODUCTS` in `src/products.ts` and bump `SCHEMA_VERSION` in `src/catalog.ts` to invalidate existing caches.
 
 ## Install
 
@@ -79,12 +103,12 @@ The image runs as the unprivileged `node` user and needs only outbound HTTPS. It
 
 ### `search_hashicorp_docs`
 
-Ranked keyword search across every product. Returns titles, paths and URLs — not page bodies — so results stay cheap; read a page with `get_hashicorp_doc`.
+Ranked keyword search across all covered products. Returns titles, paths and URLs — not page bodies — so results stay cheap; read a page with `get_hashicorp_doc`.
 
 | Parameter | Description |
 |---|---|
 | `query` | Keywords, e.g. `"vault kv v2 rotation"`. Including the product name focuses results. |
-| `product` | Optional product filter: `vault`, `consul`, `nomad`, `terraform`, `boundary`, `packer`, `vagrant`, `hcp`, … |
+| `product` | Optional product filter, one of: `boundary`, `consul`, `hcp`, `nomad`, `packer`, `terraform`, `vagrant`, `vault` |
 | `kind` | Optional page type: `doc` (guides/concepts), `cli` (command reference), `api` (HTTP API reference), `all` |
 | `limit` | Max results, 1–50, default 10 |
 
@@ -111,7 +135,7 @@ Structural navigation, for when you want to see what exists rather than search f
 
 ## How it works
 
-On first tool call the server fetches HashiCorp's docs manifest (`/api/all-docs-paths`, ~1.2 MB) and the navigation trees for every product section (~0.4 MB, ~60 concurrent requests), building an in-memory [MiniSearch](https://github.com/lucaong/minisearch) index of ~5,770 pages with human titles. That takes about a second and is cached at `~/.cache/mcp-hashicorp-docs/` for 24 hours. Page content is always fetched live, so docs are never stale.
+On first tool call the server fetches HashiCorp's docs manifest (`/api/all-docs-paths`, ~1.2 MB), drops the entries outside the covered products, and fetches the navigation trees for the remaining product sections (~0.4 MB, concurrent), building an in-memory [MiniSearch](https://github.com/lucaong/minisearch) index of ~5,230 pages with human titles. That takes under a second and is cached at `~/.cache/mcp-hashicorp-docs/` for 24 hours. Page content is always fetched live, so docs are never stale.
 
 Ranking notes, since there is no body text to match on:
 
@@ -134,7 +158,7 @@ Ranking notes, since there is no body text to match on:
 ```bash
 npm install
 npm run build
-npm test                   # 68 offline unit tests, fixture-driven
+npm test                   # 82 offline unit tests, fixture-driven
 npm run typecheck          # src + test + scripts
 npm run check:e2e          # drives the built server over real MCP stdio
 npm run check:docker       # same suite, against the container image
@@ -143,13 +167,13 @@ npm run check:relevance    # search ranking benchmark with a regression gate
 npm run inspect            # MCP Inspector UI
 ```
 
-`npm test` is fully offline. The `check:*` scripts need network and are kept out of the unit suite deliberately — `check:live` doubles as a canary for upstream API changes.
+`npm test` is fully offline. The `check:*` scripts need network and are kept out of the unit suite deliberately — `check:live` doubles as a canary for upstream API changes, and asserts every covered product still has a plausible page count, since filtering on URL prefix means a prefix rename upstream would otherwise drop a product's pages silently.
 
 ## Caveats
 
 The documentation API this server reads is the public backend behind `developer.hashicorp.com`. It needs no authentication, but it is **not a documented, versioned public API** — HashiCorp may change or move it. Everything network-facing goes through `src/api.ts`, the base URL is overridable, and a stale cache is served if the manifest becomes unreachable, so breakage should be contained and obvious. Run `npm run check:live` if results start looking wrong.
 
-This project is not affiliated with or endorsed by HashiCorp. Documentation content belongs to HashiCorp.
+As noted at the top, this is an unofficial project with no affiliation to HashiCorp or IBM, and it carries no warranty or support commitment. Documentation content belongs to HashiCorp and is served unmodified; this server adds only search and retrieval.
 
 ## License
 

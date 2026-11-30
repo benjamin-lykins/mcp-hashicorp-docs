@@ -1,7 +1,7 @@
 {
   "name": "mcp-hashicorp-docs",
   "version": "0.1.0",
-  "description": "MCP server for HashiCorp product documentation (Vault, Consul, Nomad, Terraform, Boundary, Packer, Vagrant, HCP and more)",
+  "description": "Unofficial MCP server for HashiCorp's core product documentation (Terraform, Vault, Consul, Nomad, Boundary, Packer, Vagrant, HCP). Not affiliated with HashiCorp.",
   "license": "MIT",
   "type": "module",
   "bin": {
