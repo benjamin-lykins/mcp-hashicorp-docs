@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "description": "Unofficial MCP server for HashiCorp's core product documentation (Terraform, Vault, Consul, Nomad, Boundary, Packer, Vagrant, HCP). Not affiliated with HashiCorp.",
   "license": "MIT",
+  "author": "Benjamin Lykins",
+  "homepage": "https://github.com/benjamin-lykins/mcp-hashicorp-docs#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/benjamin-lykins/mcp-hashicorp-docs.git"
+  },
+  "bugs": {
+    "url": "https://github.com/benjamin-lykins/mcp-hashicorp-docs/issues"
+  },
   "type": "module",
   "bin": {
     "mcp-hashicorp-docs": "dist/index.js"
@@ -10,7 +19,8 @@
   "main": "dist/index.js",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "engines": {
     "node": ">=18"
