@@ -1,18 +1,27 @@
 /**
- * End-to-end check: drives the built server as a real MCP client over stdio.
+ * End-to-end check: drives the server as a real MCP client over stdio.
  *
- *   npm run build && npx tsx scripts/e2e.ts
+ *   npm run build && npx tsx scripts/e2e.ts        # the local build
+ *   npx tsx scripts/e2e.ts --docker                # the container image
  *
  * This exercises the actual protocol path -- tool registration, schema
- * validation, and every tool's happy and unhappy branch.
+ * validation, and every tool's happy and unhappy branch. Running it against
+ * both targets means the same suite validates both packagings.
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const transport = new StdioClientTransport({
-  command: process.execPath,
-  args: ["dist/index.js"],
-});
+const useDocker = process.argv.includes("--docker");
+const image = process.env.E2E_IMAGE ?? "mcp-hashicorp-docs:latest";
+
+// `-i` keeps stdin open for the protocol; no `-t`, which would corrupt it.
+const command = useDocker ? "docker" : process.execPath;
+const args = useDocker
+  ? ["run", "-i", "--rm", image]
+  : ["dist/index.js"];
+
+console.log(`target: ${command} ${args.join(" ")}\n`);
+const transport = new StdioClientTransport({ command, args });
 const client = new Client({ name: "e2e", version: "0.0.0" });
 await client.connect(transport);
 

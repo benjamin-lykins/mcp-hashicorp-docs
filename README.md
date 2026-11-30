@@ -46,6 +46,35 @@ Add to your `mcpServers` config:
 }
 ```
 
+## Docker
+
+```bash
+docker build -t mcp-hashicorp-docs .
+docker volume create hashicorp-docs-cache
+```
+
+```json
+{
+  "mcpServers": {
+    "hashicorp-docs": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "-v", "hashicorp-docs-cache:/cache",
+        "mcp-hashicorp-docs"
+      ]
+    }
+  }
+}
+```
+
+Two things matter when running this image:
+
+- **`-i` is required, `-t` must not be used.** The server speaks JSON-RPC over stdin/stdout, so it needs stdin held open — and allocating a TTY would corrupt the protocol stream. All logging goes to stderr.
+- **Mount `/cache`.** MCP clients start a fresh container per session, so without a volume every start rebuilds the catalog. Measured on this image: **1426 ms cold vs 95 ms warm** for the first tool call. The 24-hour TTL still applies, so a mounted cache refreshes itself.
+
+The image runs as the unprivileged `node` user and needs only outbound HTTPS. It is ~269 MB, of which ~235 MB is the official `node:22-alpine` base — the Node binary alone is 120 MB — and ~31 MB is dependencies plus ~140 KB of compiled server.
+
 ## Tools
 
 ### `search_hashicorp_docs`
@@ -108,6 +137,7 @@ npm run build
 npm test                   # 68 offline unit tests, fixture-driven
 npm run typecheck          # src + test + scripts
 npm run check:e2e          # drives the built server over real MCP stdio
+npm run check:docker       # same suite, against the container image
 npm run check:live         # asserts the live API still matches expectations
 npm run check:relevance    # search ranking benchmark with a regression gate
 npm run inspect            # MCP Inspector UI
