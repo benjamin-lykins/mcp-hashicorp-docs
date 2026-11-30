@@ -43,39 +43,36 @@ Covering them again is a one-line change — add the slug to `CORE_PRODUCTS` in 
 
 ## Install
 
-Requires Node 18+.
+> **Not on npm yet.** `npx mcp-hashicorp-docs` will not work until the package is published. Use the container image, or build from source.
+
+### Container image
+
+Published to GitHub Container Registry on every release tag:
 
 ```bash
-npx mcp-hashicorp-docs
-```
-
-### Claude Code
-
-```bash
-claude mcp add hashicorp-docs -- npx -y mcp-hashicorp-docs
-```
-
-### Claude Desktop / other MCP clients
-
-Add to your `mcpServers` config:
-
-```json
-{
-  "mcpServers": {
-    "hashicorp-docs": {
-      "command": "npx",
-      "args": ["-y", "mcp-hashicorp-docs"]
-    }
-  }
-}
-```
-
-## Docker
-
-```bash
-docker build -t mcp-hashicorp-docs .
+docker pull ghcr.io/benjamin-lykins/mcp-hashicorp-docs:0.1.0
 docker volume create hashicorp-docs-cache
 ```
+
+| Tag | Tracks |
+|---|---|
+| `0.1.0` | One exact release — pin this |
+| `0.1` | Latest patch of that minor |
+| `latest` | Most recent release |
+
+Images are built for `linux/amd64` and `linux/arm64`.
+
+#### Claude Code
+
+```bash
+claude mcp add hashicorp-docs -- \
+  docker run -i --rm -v hashicorp-docs-cache:/cache \
+  ghcr.io/benjamin-lykins/mcp-hashicorp-docs:0.1.0
+```
+
+#### Claude Desktop / other MCP clients
+
+Add to your `mcpServers` config:
 
 ```json
 {
@@ -85,7 +82,7 @@ docker volume create hashicorp-docs-cache
       "args": [
         "run", "-i", "--rm",
         "-v", "hashicorp-docs-cache:/cache",
-        "mcp-hashicorp-docs"
+        "ghcr.io/benjamin-lykins/mcp-hashicorp-docs:0.1.0"
       ]
     }
   }
@@ -98,6 +95,31 @@ Two things matter when running this image:
 - **Mount `/cache`.** MCP clients start a fresh container per session, so without a volume every start rebuilds the catalog. Measured on this image: **1426 ms cold vs 95 ms warm** for the first tool call. The 24-hour TTL still applies, so a mounted cache refreshes itself.
 
 The image runs as the unprivileged `node` user and needs only outbound HTTPS. It is ~269 MB, of which ~235 MB is the official `node:22-alpine` base — the Node binary alone is 120 MB — and ~31 MB is dependencies plus ~140 KB of compiled server.
+
+### From source
+
+Requires Node 18+.
+
+```bash
+git clone https://github.com/benjamin-lykins/mcp-hashicorp-docs.git
+cd mcp-hashicorp-docs
+npm install && npm run build
+```
+
+Then point your client at the built entrypoint:
+
+```json
+{
+  "mcpServers": {
+    "hashicorp-docs": {
+      "command": "node",
+      "args": ["/absolute/path/to/mcp-hashicorp-docs/dist/index.js"]
+    }
+  }
+}
+```
+
+You can also build the image yourself with `npm run docker:build`.
 
 ## Tools
 
@@ -158,7 +180,7 @@ Ranking notes, since there is no body text to match on:
 ```bash
 npm install
 npm run build
-npm test                   # 82 offline unit tests, fixture-driven
+npm test                   # 83 offline unit tests, fixture-driven
 npm run typecheck          # src + test + scripts
 npm run check:e2e          # drives the built server over real MCP stdio
 npm run check:docker       # same suite, against the container image
@@ -168,6 +190,23 @@ npm run inspect            # MCP Inspector UI
 ```
 
 `npm test` is fully offline. The `check:*` scripts need network and are kept out of the unit suite deliberately — `check:live` doubles as a canary for upstream API changes, and asserts every covered product still has a plausible page count, since filtering on URL prefix means a prefix rename upstream would otherwise drop a product's pages silently.
+
+### Releasing
+
+Pushing a `v*.*.*` tag triggers [`.github/workflows/publish.yml`](.github/workflows/publish.yml), which typechecks, runs the unit tests, runs the e2e suite over MCP stdio against the local build, then builds the image and runs that **same e2e suite against the image itself** before pushing anything. A tag that fails any of it publishes no package.
+
+```bash
+# package.json version must already match the tag; the workflow enforces it
+git tag -a v0.2.0 -m "v0.2.0" && git push origin v0.2.0
+```
+
+To publish a tag created before this workflow existed, or to re-publish one, dispatch it manually — it checks out the tag you name rather than the ref it was dispatched from:
+
+```bash
+gh workflow run publish.yml -f tag=v0.1.0
+```
+
+Note that the publish path depends on HashiCorp's docs API being reachable, since the e2e suite queries it. That is the intended trade: better a delayed release than one that ships an image unable to answer a query.
 
 ## Caveats
 

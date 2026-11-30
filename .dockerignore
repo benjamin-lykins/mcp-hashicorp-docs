@@ -11,3 +11,11 @@ coverage
 Dockerfile
 .dockerignore
 README.md
+
+# Never COPYed by the Dockerfile; excluded so they stay out of the build
+# context entirely.
+.github
+test
+scripts
+vitest.config.ts
+tsconfig.check.json

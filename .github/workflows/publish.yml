@@ -1,0 +1,137 @@
+name: Publish container image
+
+# Releases are cut by pushing a version tag. Nothing is published until the
+# full suite passes -- including the e2e suite driven against the built image
+# itself -- so a tag that fails verification produces no package.
+#
+# `workflow_dispatch` exists for tags created before this workflow did, and
+# for re-publishing: it checks out the tag you name rather than the ref it
+# was dispatched from.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing version tag to build and publish, e.g. v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Resolve the version being published
+        id: ver
+        run: |
+          tag="${{ inputs.tag || github.ref_name }}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # A tag whose version disagrees with package.json would ship an image
+      # whose server reports a different version than the tag it was built
+      # from, which is worse than a failed release. Checked before install so
+      # it fails in seconds.
+      - name: Check the tag matches package.json
+        run: |
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "${{ steps.ver.outputs.version }}" != "$pkg" ]; then
+            echo "::error::tag ${{ steps.ver.outputs.tag }} does not match package.json version $pkg"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      # Needs network: the e2e suite queries HashiCorp's live docs API, the
+      # same way the server does. That couples publishing to their uptime,
+      # which is the intended trade -- better a delayed release than one that
+      # cannot answer a query.
+      - name: End-to-end over MCP stdio (local build)
+        run: npm run check:e2e
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Derive image tags and labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # `value:` pins the semver source to the resolved tag, so a
+          # workflow_dispatch run tags the same way a tag push would.
+          tags: |
+            type=semver,pattern={{version}},value=${{ steps.ver.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.ver.outputs.tag }}
+          flavor: latest=auto
+          labels: |
+            org.opencontainers.image.title=mcp-hashicorp-docs
+            org.opencontainers.image.description=Unofficial MCP server for HashiCorp's core product documentation. Not affiliated with HashiCorp or IBM.
+
+      # Build the native arch first and drive the image itself over MCP
+      # stdio. Publishing an image nobody has run would defeat the point of
+      # the e2e suite accepting --docker.
+      - name: Build amd64 image for verification
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: mcp-hashicorp-docs:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: End-to-end over MCP stdio (container image)
+        env:
+          E2E_IMAGE: mcp-hashicorp-docs:ci
+        run: npx tsx scripts/e2e.ts --docker
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Summarize
+        run: |
+          {
+            echo "### Published \`${{ steps.ver.outputs.tag }}\`"
+            echo
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
