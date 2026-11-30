@@ -191,6 +191,15 @@ npm run inspect            # MCP Inspector UI
 
 `npm test` is fully offline. The `check:*` scripts need network and are kept out of the unit suite deliberately — `check:live` doubles as a canary for upstream API changes, and asserts every covered product still has a plausible page count, since filtering on URL prefix means a prefix rename upstream would otherwise drop a product's pages silently.
 
+### CI
+
+[`ci.yml`](.github/workflows/ci.yml) runs on pushes to `main` and on pull requests, in two jobs:
+
+| Job | What | Why separate |
+|---|---|---|
+| `unit` | Typecheck + 83 offline unit tests | Deterministic and fast — this is the job that tells you a change is wrong |
+| `e2e` | MCP stdio suite against the local build *and* the container image | Queries HashiCorp's live API, so a failure can mean upstream changed rather than this repo breaking |
+
 ### Releasing
 
 Pushing a `v*.*.*` tag triggers [`.github/workflows/publish.yml`](.github/workflows/publish.yml), which typechecks, runs the unit tests, runs the e2e suite over MCP stdio against the local build, then builds the image and runs that **same e2e suite against the image itself** before pushing anything. A tag that fails any of it publishes no package.

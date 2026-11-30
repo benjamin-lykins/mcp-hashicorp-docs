@@ -1,0 +1,75 @@
+name: CI
+
+# Catches breakage before a tag is cut. The publish workflow re-runs all of
+# this at release time, so this is about fast feedback, not about being the
+# last line of defence.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the in-flight run irrelevant.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Offline, deterministic, and fast -- this is the job that should tell you
+  # a change is wrong.
+  unit:
+    name: Typecheck and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+  # Separated from `unit` because it queries HashiCorp's live docs API: a
+  # failure here can mean upstream changed rather than this repo breaking,
+  # and that distinction is lost if it shares a job with the offline tests.
+  e2e:
+    name: End-to-end over MCP stdio
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: End-to-end (local build)
+        run: npm run check:e2e
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: mcp-hashicorp-docs:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: End-to-end (container image)
+        env:
+          E2E_IMAGE: mcp-hashicorp-docs:ci
+        run: npx tsx scripts/e2e.ts --docker
